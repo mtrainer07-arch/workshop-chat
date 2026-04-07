@@ -372,7 +372,16 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
-  const socket = io();
+  // Load saved identity from localStorage
+  const savedName = localStorage.getItem('workshop_chat_name');
+  const savedColor = localStorage.getItem('workshop_chat_color');
+
+  const socket = io({
+    auth: {
+      name: savedName || undefined,
+      color: savedColor || undefined,
+    }
+  });
 
   // --- State ---
   let myId = null;
@@ -408,6 +417,9 @@
     myColor = data.color;
     $myName.textContent = data.name;
     $myName.style.color = data.color;
+    // Persist name & color for next visit
+    localStorage.setItem('workshop_chat_name', data.name);
+    localStorage.setItem('workshop_chat_color', data.color);
   });
 
   socket.on('user_list', (users) => {
@@ -584,11 +596,14 @@
     nameSpan.className = 'msg-name';
     nameSpan.style.color = data.color;
     nameSpan.textContent = data.from;
-    if (data.from !== myName) {
-      nameSpan.onclick = () => {
-        const uid = findUserIdByName(data.from);
+    if (data.fromId && data.fromId !== myId) {
+      nameSpan.onclick = (e) => {
+        e.stopPropagation();
+        // Use fromId directly if available, fall back to name lookup
+        const uid = data.fromId && userMap.has(data.fromId) ? data.fromId : findUserIdByName(data.from);
         if (uid) openPrivateChat(uid);
       };
+      nameSpan.title = 'Click to open private chat';
     }
 
     const timeSpan = document.createElement('span');

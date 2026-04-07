@@ -63,15 +63,24 @@ function broadcastUserList() {
 
 // --- Socket.IO ---
 io.on('connection', (socket) => {
-  // Assign random name
-  let name = generateName();
-  // Make sure name is unique
+  const requestedName = socket.handshake.auth.name;
+  const requestedColor = socket.handshake.auth.color;
+
   const existingNames = new Set(Array.from(users.values()).map(u => u.name));
-  while (existingNames.has(name)) {
+
+  let name;
+  if (requestedName && !existingNames.has(requestedName)) {
+    // Reuse their previous name if it's not taken
+    name = requestedName;
+  } else {
+    // Generate a new unique name
     name = generateName();
+    while (existingNames.has(name)) {
+      name = generateName();
+    }
   }
 
-  const color = generateColor();
+  const color = requestedColor || generateColor();
   users.set(socket.id, { name, color });
 
   // Tell the user their info
@@ -92,6 +101,7 @@ io.on('connection', (socket) => {
     if (!user) return;
     io.emit('public_message', {
       from: user.name,
+      fromId: socket.id,
       color: user.color,
       text,
       time: Date.now(),
