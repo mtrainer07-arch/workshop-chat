@@ -45,11 +45,18 @@ function generateName() {
 
 // --- State ---
 const users = new Map(); // socketId -> { name, color }
+const chatHistory = []; // Store last 200 public messages
+const MAX_HISTORY = 200;
+
+function addToHistory(msg) {
+  chatHistory.push(msg);
+  if (chatHistory.length > MAX_HISTORY) chatHistory.shift();
+}
 
 // Generate a soft pastel-ish color for each user
 function generateColor() {
   const hue = Math.floor(Math.random() * 360);
-  return `hsl(${hue}, 55%, 45%)`;
+  return `hsl(${hue}, 70%, 65%)`;
 }
 
 function broadcastUserList() {
@@ -83,11 +90,14 @@ io.on('connection', (socket) => {
   const color = requestedColor || generateColor();
   users.set(socket.id, { name, color });
 
-  // Tell the user their info
+  // Tell the user their info + send chat history
   socket.emit('welcome', { name, color, id: socket.id });
+  socket.emit('chat_history', chatHistory);
 
   // Announce to everyone
-  io.emit('system_message', { text: `${name} joined the chat` });
+  const joinMsg = { type: 'system', text: `${name} joined the chat`, time: Date.now() };
+  addToHistory(joinMsg);
+  io.emit('system_message', { text: joinMsg.text });;
   broadcastUserList();
 
   console.log(`+ ${name} connected (${users.size} online)`);
@@ -99,13 +109,16 @@ io.on('connection', (socket) => {
     if (!text) return;
     const user = users.get(socket.id);
     if (!user) return;
-    io.emit('public_message', {
+    const msgData = {
+      type: 'message',
       from: user.name,
       fromId: socket.id,
       color: user.color,
       text,
       time: Date.now(),
-    });
+    };
+    addToHistory(msgData);
+    io.emit('public_message', msgData);
   });
 
   // Private message
@@ -159,7 +172,9 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (user) {
       console.log(`- ${user.name} disconnected (${users.size - 1} online)`);
-      io.emit('system_message', { text: `${user.name} left the chat` });
+      const leaveMsg = { type: 'system', text: `${user.name} left the chat`, time: Date.now() };
+      addToHistory(leaveMsg);
+      io.emit('system_message', { text: leaveMsg.text });
       users.delete(socket.id);
       broadcastUserList();
     }
