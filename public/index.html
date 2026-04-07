@@ -37,7 +37,6 @@
       touch-action: manipulation;
     }
 
-    /* Prevent zoom on input focus (mobile) */
     input, textarea, select { font-size: 16px !important; }
 
     /* --- Layout --- */
@@ -356,6 +355,7 @@
     .toast-container {
       position: fixed;
       top: 12px;
+      left: 12px;
       right: 12px;
       z-index: 200;
       display: flex;
@@ -367,24 +367,23 @@
     .toast {
       background: var(--surface-raised);
       border: 1px solid var(--border-strong);
-      border-left: 3px solid var(--accent);
-      padding: 10px 14px;
-      border-radius: 8px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
-      max-width: 280px;
-      animation: toastIn 0.3s ease, toastOut 0.3s ease 3s forwards;
+      border-left: 4px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 10px;
+      box-shadow: 0 6px 30px rgba(0,0,0,0.5);
+      animation: toastIn 0.3s ease, toastOut 0.4s ease 3.5s forwards;
       pointer-events: auto;
       cursor: pointer;
     }
 
     .toast .toast-name {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
     }
 
     .toast .toast-text {
-      font-size: 13px;
+      font-size: 14px;
       color: var(--text-secondary);
       white-space: nowrap;
       overflow: hidden;
@@ -392,19 +391,33 @@
     }
 
     .toast.private-toast {
-      border-left-color: var(--accent);
+      border-left-color: var(--unread);
+      background: linear-gradient(135deg, #1a1a2e 0%, #251525 100%);
+      box-shadow: 0 6px 30px rgba(0,0,0,0.5), 0 0 20px rgba(244, 63, 94, 0.15);
     }
 
+    .toast.private-toast .toast-label {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--unread);
+      margin-bottom: 4px;
+    }
+
+    .toast:not(.private-toast) .toast-label { display: none; }
+
     @keyframes toastIn {
-      from { opacity: 0; transform: translateX(60px); }
-      to { opacity: 1; transform: translateX(0); }
+      from { opacity: 0; transform: translateY(-30px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
     }
     @keyframes toastOut {
       from { opacity: 1; }
       to { opacity: 0; transform: translateY(-10px); }
     }
 
-    /* --- Mobile --- */
+    /* --- Hamburger menu with unread dot --- */
     .sidebar-toggle {
       display: none;
       background: none;
@@ -414,8 +427,35 @@
       padding: 4px 8px;
       color: var(--text);
       flex-shrink: 0;
+      position: relative;
     }
 
+    .menu-unread-dot {
+      display: none;
+      position: absolute;
+      top: 2px;
+      right: 4px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--online-dot);
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
+      animation: dotPulse 2s ease infinite;
+    }
+
+    .menu-unread-dot.has-private {
+      background: var(--unread);
+      box-shadow: 0 0 8px rgba(244, 63, 94, 0.6);
+    }
+
+    .menu-unread-dot.active { display: block; }
+
+    @keyframes dotPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.8; }
+    }
+
+    /* --- Mobile --- */
     @media (max-width: 700px) {
       .sidebar {
         position: fixed;
@@ -444,8 +484,6 @@
       .chat-header { padding: 12px 12px; }
       .messages { padding: 12px; }
       .input-area { padding: 10px 12px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
-      .toast-container { top: 8px; right: 8px; left: 8px; }
-      .toast { max-width: 100%; }
     }
 
     /* Scrollbar */
@@ -483,7 +521,10 @@
   <!-- Main -->
   <div class="main">
     <div class="chat-header">
-      <button class="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+      <button class="sidebar-toggle" id="menuBtn" onclick="toggleSidebar()">
+        ☰
+        <span class="menu-unread-dot" id="menuDot"></span>
+      </button>
       <h2 id="chatTitle"># Everyone</h2>
       <span class="private-label" id="privateLabel" style="display:none">Private</span>
     </div>
@@ -500,7 +541,6 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
-  // Load saved identity from localStorage
   const savedName = localStorage.getItem('workshop_chat_name');
   const savedColor = localStorage.getItem('workshop_chat_color');
 
@@ -522,6 +562,8 @@
   const privateMessages = new Map();
   const unreadCounts = new Map();
   let publicUnread = 0;
+  let hasUnreadPublic = false;
+  let hasUnreadPrivate = false;
 
   // --- Elements ---
   const $messages = document.getElementById('messages');
@@ -538,6 +580,7 @@
   const $overlay = document.getElementById('overlay');
   const $sidebar = document.getElementById('sidebar');
   const $toastContainer = document.getElementById('toastContainer');
+  const $menuDot = document.getElementById('menuDot');
 
   // --- Socket Events ---
   socket.on('welcome', (data) => {
@@ -578,8 +621,9 @@
       appendChatMessage(data, false, true);
     } else {
       publicUnread++;
+      hasUnreadPublic = true;
       updatePublicUnread();
-      // Show toast notification
+      updateMenuDot();
       if (data.fromId !== myId) {
         showToast(data.from, data.text, data.color, false, 'public');
       }
@@ -596,8 +640,9 @@
     } else {
       const cur = unreadCounts.get(odId) || 0;
       unreadCounts.set(odId, cur + 1);
+      hasUnreadPrivate = true;
       renderUserList();
-      // Show toast for incoming private messages
+      updateMenuDot();
       if (data.fromId !== myId) {
         showToast(data.from, data.text, data.color, true, data.fromId);
       }
@@ -631,24 +676,42 @@
     }
   }
 
+  // --- Menu unread dot ---
+  function updateMenuDot() {
+    // Check for any unread private messages
+    let anyPrivateUnread = false;
+    for (const [id, count] of unreadCounts.entries()) {
+      if (count > 0) { anyPrivateUnread = true; break; }
+    }
+    hasUnreadPrivate = anyPrivateUnread;
+
+    const hasAny = hasUnreadPublic || hasUnreadPrivate;
+    $menuDot.classList.toggle('active', hasAny);
+    $menuDot.classList.toggle('has-private', hasUnreadPrivate);
+  }
+
   // --- Toast Notifications ---
   function showToast(from, text, color, isPrivate, chatTarget) {
     const toast = document.createElement('div');
     toast.className = 'toast' + (isPrivate ? ' private-toast' : '');
 
+    const labelDiv = document.createElement('div');
+    labelDiv.className = 'toast-label';
+    labelDiv.textContent = 'Private Message';
+
     const nameDiv = document.createElement('div');
     nameDiv.className = 'toast-name';
     nameDiv.style.color = color;
-    nameDiv.textContent = isPrivate ? `${from} (private)` : from;
+    nameDiv.textContent = from;
 
     const textDiv = document.createElement('div');
     textDiv.className = 'toast-text';
     textDiv.textContent = text;
 
+    toast.appendChild(labelDiv);
     toast.appendChild(nameDiv);
     toast.appendChild(textDiv);
 
-    // Click toast to jump to that chat
     toast.onclick = () => {
       if (chatTarget === 'public') openPublicChat();
       else openPrivateChat(chatTarget);
@@ -657,12 +720,15 @@
 
     $toastContainer.appendChild(toast);
 
-    // Auto-remove after 3.5s
+    // Vibrate on mobile if available (private messages only)
+    if (isPrivate && navigator.vibrate) {
+      navigator.vibrate([100, 50, 100]);
+    }
+
     setTimeout(() => {
       if (toast.parentNode) toast.remove();
-    }, 3500);
+    }, 4000);
 
-    // Limit to 3 toasts max
     while ($toastContainer.children.length > 3) {
       $toastContainer.firstChild.remove();
     }
@@ -710,7 +776,9 @@
   function openPublicChat() {
     currentChat = 'public';
     publicUnread = 0;
+    hasUnreadPublic = false;
     updatePublicUnread();
+    updateMenuDot();
     $chatTitle.textContent = '# Everyone';
     $privateLabel.style.display = 'none';
     $publicBtn.classList.add('active');
@@ -725,6 +793,7 @@
   function openPrivateChat(id) {
     currentChat = id;
     unreadCounts.set(id, 0);
+    updateMenuDot();
     const user = userMap.get(id);
     $chatTitle.textContent = user ? user.name : 'Private Chat';
     $privateLabel.style.display = 'inline';
@@ -847,7 +916,6 @@
     }
   });
 
-  // Typing indicator
   let typingTimeout = null;
   $input.addEventListener('input', () => {
     const to = currentChat === 'public' ? null : currentChat;
@@ -868,7 +936,6 @@
     $overlay.classList.remove('open');
   }
 
-  // Focus input on load
   window.addEventListener('load', () => $input.focus());
 </script>
 </body>
