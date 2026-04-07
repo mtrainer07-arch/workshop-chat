@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workshop Chat</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f8f9fa;
+      --surface: #ffffff;
+      --border: #e2e5e9;
+      --text: #1a1a2e;
+      --text-secondary: #6b7280;
+      --accent: #4f46e5;
+      --accent-light: #eef2ff;
+      --system: #9ca3af;
+      --online-dot: #22c55e;
+      --private-bg: #fefce8;
+      --private-border: #fde68a;
+      --unread: #ef4444;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* --- Layout --- */
+    .app {
+      display: flex;
+      height: 100vh;
+    }
+
+    /* --- Sidebar --- */
+    .sidebar {
+      width: 260px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .sidebar-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-header h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.3px;
+    }
+
+    .my-name {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .my-name strong {
+      color: var(--text);
+    }
+
+    .online-count {
+      padding: 12px 20px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .user-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+
+    .user-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 20px;
+      cursor: pointer;
+      transition: background 0.15s;
+      position: relative;
+    }
+
+    .user-item:hover { background: var(--accent-light); }
+    .user-item.active { background: var(--accent-light); }
+    .user-item.is-me { opacity: 0.5; cursor: default; }
+    .user-item.is-me:hover { background: transparent; }
+
+    .user-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--online-dot);
+      flex-shrink: 0;
+    }
+
+    .user-name {
+      font-size: 14px;
+      font-weight: 500;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .unread-badge {
+      background: var(--unread);
+      color: white;
+      font-size: 11px;
+      font-weight: 700;
+      min-width: 18px;
+      height: 18px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 5px;
+    }
+
+    .public-chat-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 20px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.15s;
+      position: relative;
+    }
+
+    .public-chat-btn:hover { background: var(--accent-light); }
+    .public-chat-btn.active { background: var(--accent-light); color: var(--accent); }
+
+    .public-chat-btn .icon {
+      font-size: 16px;
+    }
+
+    /* --- Main Chat --- */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .chat-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chat-header h2 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .chat-header .private-label {
+      font-size: 11px;
+      background: var(--private-border);
+      color: #92400e;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .message {
+      max-width: 100%;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .message.system {
+      text-align: center;
+      color: var(--system);
+      font-size: 12px;
+      padding: 8px 0;
+    }
+
+    .msg-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 4px 0;
+    }
+
+    .msg-row .msg-name {
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: opacity 0.15s;
+    }
+
+    .msg-row .msg-name:hover { opacity: 0.7; }
+
+    .msg-row .msg-time {
+      font-size: 11px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .msg-row .msg-text {
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    .msg-row.private-msg {
+      background: var(--private-bg);
+      border-left: 3px solid var(--private-border);
+      padding: 6px 10px;
+      border-radius: 4px;
+    }
+
+    .typing-indicator {
+      font-size: 12px;
+      color: var(--text-secondary);
+      padding: 4px 0;
+      min-height: 22px;
+      font-style: italic;
+    }
+
+    /* --- Input --- */
+    .input-area {
+      padding: 16px 24px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .input-row input {
+      flex: 1;
+      padding: 10px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .input-row input:focus { border-color: var(--accent); }
+
+    .input-row button {
+      padding: 10px 24px;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    .input-row button:hover { opacity: 0.9; }
+
+    /* --- Mobile --- */
+    .sidebar-toggle {
+      display: none;
+      background: none;
+      border: none;
+      font-size: 22px;
+      cursor: pointer;
+      padding: 4px 8px;
+      color: var(--text);
+    }
+
+    @media (max-width: 700px) {
+      .sidebar {
+        position: fixed;
+        left: -280px;
+        top: 0;
+        bottom: 0;
+        z-index: 100;
+        transition: left 0.25s ease;
+        box-shadow: none;
+      }
+      .sidebar.open {
+        left: 0;
+        box-shadow: 2px 0 20px rgba(0,0,0,0.15);
+      }
+      .sidebar-toggle { display: block; }
+      .overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.3);
+        z-index: 99;
+      }
+      .overlay.open { display: block; }
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h1>Workshop Chat</h1>
+      <div class="my-name">You are: <strong id="myName">...</strong></div>
+    </div>
+    <div class="public-chat-btn active" id="publicBtn" onclick="openPublicChat()">
+      <span class="icon">#</span>
+      <span>Everyone</span>
+      <span class="unread-badge" id="publicUnread" style="display:none">0</span>
+    </div>
+    <div class="online-count" id="onlineCount">Online — 0</div>
+    <div class="user-list" id="userList"></div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="chat-header">
+      <button class="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+      <h2 id="chatTitle"># Everyone</h2>
+      <span class="private-label" id="privateLabel" style="display:none">Private</span>
+    </div>
+    <div class="messages" id="messages"></div>
+    <div class="typing-indicator" id="typingIndicator"></div>
+    <div class="input-area">
+      <div class="input-row">
+        <input type="text" id="msgInput" placeholder="Type a message..." autocomplete="off" maxlength="500">
+        <button id="sendBtn" onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket = io();
+
+  // --- State ---
+  let myId = null;
+  let myName = null;
+  let myColor = null;
+  let currentChat = 'public'; // 'public' or a socket id
+  let userMap = new Map();
+
+  // Store messages: public messages + private per-user
+  const publicMessages = [];
+  const privateMessages = new Map(); // odId -> [messages]
+  const unreadCounts = new Map(); // odId -> count
+  let publicUnread = 0;
+
+  // --- Elements ---
+  const $messages = document.getElementById('messages');
+  const $input = document.getElementById('msgInput');
+  const $userList = document.getElementById('userList');
+  const $onlineCount = document.getElementById('onlineCount');
+  const $myName = document.getElementById('myName');
+  const $chatTitle = document.getElementById('chatTitle');
+  const $privateLabel = document.getElementById('privateLabel');
+  const $publicBtn = document.getElementById('publicBtn');
+  const $publicUnread = document.getElementById('publicUnread');
+  const $typingIndicator = document.getElementById('typingIndicator');
+  const $overlay = document.getElementById('overlay');
+  const $sidebar = document.getElementById('sidebar');
+
+  // --- Socket Events ---
+  socket.on('welcome', (data) => {
+    myId = data.id;
+    myName = data.name;
+    myColor = data.color;
+    $myName.textContent = data.name;
+    $myName.style.color = data.color;
+  });
+
+  socket.on('user_list', (users) => {
+    userMap.clear();
+    users.forEach(u => userMap.set(u.id, u));
+    $onlineCount.textContent = `Online — ${users.length}`;
+    renderUserList();
+  });
+
+  socket.on('system_message', (data) => {
+    publicMessages.push({ type: 'system', text: data.text, time: Date.now() });
+    if (currentChat === 'public') {
+      appendSystemMessage(data.text);
+    }
+  });
+
+  socket.on('public_message', (data) => {
+    publicMessages.push({ type: 'message', ...data });
+    if (currentChat === 'public') {
+      appendChatMessage(data);
+    } else {
+      publicUnread++;
+      updatePublicUnread();
+    }
+  });
+
+  socket.on('private_message', (data) => {
+    const odId = data.fromId === myId ? data.toId : data.fromId;
+    if (!privateMessages.has(odId)) privateMessages.set(odId, []);
+    privateMessages.get(odId).push({ type: 'message', ...data });
+
+    if (currentChat === odId) {
+      appendChatMessage(data, true);
+    } else {
+      const cur = unreadCounts.get(odId) || 0;
+      unreadCounts.set(odId, cur + 1);
+      renderUserList();
+    }
+  });
+
+  // Typing
+  let typingUsers = new Map(); // odId -> timeout
+  socket.on('typing', (data) => {
+    if (data.private && currentChat !== data.fromId) return;
+    if (!data.private && currentChat !== 'public') return;
+    typingUsers.set(data.fromId, data.from);
+    renderTyping();
+  });
+
+  socket.on('stop_typing', (data) => {
+    typingUsers.delete(data.fromId);
+    renderTyping();
+  });
+
+  function renderTyping() {
+    const names = Array.from(typingUsers.values());
+    if (names.length === 0) {
+      $typingIndicator.textContent = '';
+    } else if (names.length === 1) {
+      $typingIndicator.textContent = `${names[0]} is typing...`;
+    } else if (names.length <= 3) {
+      $typingIndicator.textContent = `${names.join(', ')} are typing...`;
+    } else {
+      $typingIndicator.textContent = 'Several people are typing...';
+    }
+  }
+
+  // --- Rendering ---
+  function renderUserList() {
+    $userList.innerHTML = '';
+    const sorted = Array.from(userMap.entries()).sort((a, b) => {
+      if (a[0] === myId) return -1;
+      if (b[0] === myId) return 1;
+      return a[1].name.localeCompare(b[1].name);
+    });
+
+    sorted.forEach(([id, user]) => {
+      const div = document.createElement('div');
+      div.className = 'user-item' + (id === myId ? ' is-me' : '') + (currentChat === id ? ' active' : '');
+
+      const dot = document.createElement('span');
+      dot.className = 'user-dot';
+
+      const name = document.createElement('span');
+      name.className = 'user-name';
+      name.style.color = user.color;
+      name.textContent = user.name + (id === myId ? ' (you)' : '');
+
+      div.appendChild(dot);
+      div.appendChild(name);
+
+      const unread = unreadCounts.get(id) || 0;
+      if (unread > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'unread-badge';
+        badge.textContent = unread;
+        div.appendChild(badge);
+      }
+
+      if (id !== myId) {
+        div.onclick = () => openPrivateChat(id);
+      }
+      $userList.appendChild(div);
+    });
+  }
+
+  function openPublicChat() {
+    currentChat = 'public';
+    publicUnread = 0;
+    updatePublicUnread();
+    $chatTitle.textContent = '# Everyone';
+    $privateLabel.style.display = 'none';
+    $publicBtn.classList.add('active');
+    $input.placeholder = 'Type a message...';
+    renderUserList();
+    renderMessages();
+    closeSidebar();
+    typingUsers.clear();
+    renderTyping();
+  }
+
+  function openPrivateChat(id) {
+    currentChat = id;
+    unreadCounts.set(id, 0);
+    const user = userMap.get(id);
+    $chatTitle.textContent = user ? user.name : 'Private Chat';
+    $privateLabel.style.display = 'inline';
+    $publicBtn.classList.remove('active');
+    $input.placeholder = `Message ${user ? user.name : ''}...`;
+    renderUserList();
+    renderMessages();
+    closeSidebar();
+    typingUsers.clear();
+    renderTyping();
+    $input.focus();
+  }
+
+  function renderMessages() {
+    $messages.innerHTML = '';
+    if (currentChat === 'public') {
+      publicMessages.forEach(m => {
+        if (m.type === 'system') appendSystemMessage(m.text);
+        else appendChatMessage(m);
+      });
+    } else {
+      const msgs = privateMessages.get(currentChat) || [];
+      msgs.forEach(m => appendChatMessage(m, true));
+      if (msgs.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'message system';
+        empty.textContent = 'No messages yet. Say hello!';
+        $messages.appendChild(empty);
+      }
+    }
+    scrollToBottom();
+  }
+
+  function appendSystemMessage(text) {
+    const div = document.createElement('div');
+    div.className = 'message system';
+    div.textContent = text;
+    $messages.appendChild(div);
+    scrollToBottom();
+  }
+
+  function appendChatMessage(data, isPrivate = false) {
+    const div = document.createElement('div');
+    div.className = 'message';
+
+    const row = document.createElement('div');
+    row.className = 'msg-row' + (isPrivate ? ' private-msg' : '');
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'msg-name';
+    nameSpan.style.color = data.color;
+    nameSpan.textContent = data.from;
+    if (data.from !== myName) {
+      nameSpan.onclick = () => {
+        const uid = findUserIdByName(data.from);
+        if (uid) openPrivateChat(uid);
+      };
+    }
+
+    const timeSpan = document.createElement('span');
+    timeSpan.className = 'msg-time';
+    const d = new Date(data.time);
+    timeSpan.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'msg-text';
+    textSpan.textContent = data.text;
+
+    row.appendChild(nameSpan);
+    row.appendChild(timeSpan);
+    row.appendChild(textSpan);
+    div.appendChild(row);
+    $messages.appendChild(div);
+    scrollToBottom();
+  }
+
+  function findUserIdByName(name) {
+    for (const [id, u] of userMap.entries()) {
+      if (u.name === name && id !== myId) return id;
+    }
+    return null;
+  }
+
+  function scrollToBottom() {
+    requestAnimationFrame(() => {
+      $messages.scrollTop = $messages.scrollHeight;
+    });
+  }
+
+  function updatePublicUnread() {
+    if (publicUnread > 0) {
+      $publicUnread.textContent = publicUnread;
+      $publicUnread.style.display = 'flex';
+    } else {
+      $publicUnread.style.display = 'none';
+    }
+  }
+
+  // --- Sending ---
+  function sendMessage() {
+    const text = $input.value.trim();
+    if (!text) return;
+
+    if (currentChat === 'public') {
+      socket.emit('public_message', text);
+    } else {
+      socket.emit('private_message', { to: currentChat, text });
+    }
+
+    $input.value = '';
+    socket.emit('stop_typing', { to: currentChat === 'public' ? null : currentChat });
+  }
+
+  $input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Typing indicator
+  let typingTimeout = null;
+  $input.addEventListener('input', () => {
+    const to = currentChat === 'public' ? null : currentChat;
+    socket.emit('typing', { to });
+    clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(() => {
+      socket.emit('stop_typing', { to });
+    }, 2000);
+  });
+
+  // --- Mobile sidebar ---
+  function toggleSidebar() {
+    $sidebar.classList.toggle('open');
+    $overlay.classList.toggle('open');
+  }
+  function closeSidebar() {
+    $sidebar.classList.remove('open');
+    $overlay.classList.remove('open');
+  }
+
+  // Focus input on load
+  window.addEventListener('load', () => $input.focus());
+</script>
+</body>
+</html>
